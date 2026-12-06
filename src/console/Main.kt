@@ -1,3 +1,8 @@
+package console
+import ai.EnemyAI
+import engine.BattleModel
+import model.*
+
 private fun askCell(): Cell? {
     val parts = readlnOrNull()?.trim()?.split(Regex("\\s+")) ?: return null
     if (parts.size != 2) return null
@@ -15,8 +20,6 @@ private fun resultText(result: ShotResult): String = when (result) {
 }
 
 private fun reportFromHuman(actual: ShotResult): ShotResult {
-    // В учебной версии компьютер хранит поле игрока и проверяет честность ответа.
-    // В версии с бумажным полем проверку потребуется отключить.
     while (true) {
         print("Сообщите результат компьютеру: м — мимо, р — ранен, у — убит: ")
         val answer = readlnOrNull()?.trim()?.lowercase() ?: return actual
@@ -38,24 +41,22 @@ fun main() {
     printRules()
     placePlayerShips(human)
     placeEnemyShips(computer)
-    var humanTurn = true
-    while (human.hasShips() && computer.hasShips()) {
+    val battle = BattleModel(human, computer)
+    while (!battle.isFinished) {
         printBothFields(human, computer)
-        if (humanTurn) {
+        if (battle.humanTurn) {
             print("Ваш выстрел (строка столбец): ")
             val cell = askCell()
             if (cell == null) { println("Введите два целых числа."); continue }
-            val result = computer.shoot(cell)
+            val result = battle.fire(cell)
             println(resultText(result))
-            if (result == ShotResult.Miss) humanTurn = false
         } else {
             val cell = ai.chooseShot() ?: error("Нет доступных клеток для выстрела")
             println("Компьютер стреляет в ${cell.row} ${cell.col}")
-            val actual = human.shoot(cell)
+            val actual = battle.fire(cell)
             val reported = reportFromHuman(actual)
             ai.onShotResult(cell, reported)
             println("Компьютер: ${resultText(reported)}")
-            if (reported == ShotResult.Miss) humanTurn = true
         }
     }
     printBothFields(human, computer)

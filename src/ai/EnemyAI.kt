@@ -1,3 +1,5 @@
+package ai
+import model.*
 import kotlin.random.Random
 
 class EnemyAI {
@@ -13,7 +15,7 @@ class EnemyAI {
             if (hunt.isNotEmpty()) return hunt.first()
         }
         val checkerboard = candidates.filter { (it.row + it.col) % 2 == 0 }
-        return (checkerboard.ifEmpty { candidates }).random(Random)
+        return (checkerboard.ifEmpty { candidates }).random(Random.Default)
     }
 
     private fun huntCandidates(): List<Cell> {

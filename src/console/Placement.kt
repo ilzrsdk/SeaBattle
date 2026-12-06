@@ -1,24 +1,33 @@
+package console
+
+import model.*
+
 fun placePlayerShips(player: Player) {
     for ((index, size) in FLEET.withIndex()) {
         while (true) {
             println("\nКорабль ${index + 1}/${FLEET.size}: $size палуб(ы)")
             printField(player, false)
-            println(if (size == 1) "Введите строку и столбец: 4 2" else
-                "Введите строку, столбец и направление: 4 2 h (вправо) или 4 2 v (вниз)")
+            println("Введите строку, столбец и направление носа: w — вверх, a — влево, s — вниз, d — вправо.")
+            println("Пример: 4 2 a. Для однопалубного направление тоже обязательно.")
             val parts = readlnOrNull()?.trim()?.split(Regex("\\s+")) ?: return
-            val expected = if (size == 1) 2 else 3
-            if (parts.size != expected) {
-                println("Нужно $expected элемента(ов). Попробуйте снова.")
+            if (parts.size != 3) {
+                println("Нужно три элемента. Попробуйте снова.")
                 continue
             }
             val row = parts[0].toIntOrNull()
             val col = parts[1].toIntOrNull()
-            val direction = if (size == 1) "h" else parts[2].lowercase()
-            if (row == null || col == null || direction !in listOf("h", "v")) {
+            val direction = when (parts[2].lowercase()) {
+                "w" -> Direction.UP
+                "a" -> Direction.LEFT
+                "s" -> Direction.DOWN
+                "d" -> Direction.RIGHT
+                else -> null
+            }
+            if (row == null || col == null || direction == null) {
                 println("Некорректные координаты или направление.")
                 continue
             }
-            if (player.placeShip(Cell(row, col), size, direction == "h")) break
+            if (player.placeShip(Cell(row, col), size, direction)) break
             println("Нельзя разместить: выход за поле или касание другого корабля.")
         }
     }
@@ -32,10 +41,10 @@ fun placeEnemyShips(enemy: Player) {
         val successful = FLEET.shuffled().all { size ->
             val choices = (0 until FIELD_SIZE).flatMap { r ->
                 (0 until FIELD_SIZE).flatMap { c ->
-                    listOf(Cell(r, c) to true, Cell(r, c) to false)
+                    Direction.entries.map { direction -> Cell(r, c) to direction }
                 }
             }.shuffled()
-            choices.any { (start, horizontal) -> enemy.placeShip(start, size, horizontal) }
+            choices.any { (start, direction) -> enemy.placeShip(start, size, direction) }
         }
         if (successful) {
             println("Компьютер расставил корабли.")
