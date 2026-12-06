@@ -1,147 +1,72 @@
-import java.lang.reflect.Field
+class Player(val name: String) {
+    private val board = Array(FIELD_SIZE) { Array(FIELD_SIZE) { CellState.EMPTY } }
+    private val ships = mutableListOf<List<Cell>>()
+    private var shotCount = 0
+    private var hitCount = 0
 
-class Player(val name: String, val size: Int = 10) {
+    val shots: Int get() = shotCount
+    val hits: Int get() = hitCount
+    fun accuracy(): Double = if (shots == 0) 0.0 else hits * 100.0 / shots
+    fun status(): String = "$name: выстрелов $shots, попаданий $hits, точность ${"%.1f".format(accuracy())}%"
 
-    private val _field: Array<Array<CellState>> = Array(size) { Array(size){ CellState.EMPTY } }
-    fun field(): Array<Array<CellState>> = _field
-
-    private var _shots: Int = 0
-    val shots: Int
-        get() = _shots
-
-    private var _hits: Int = 0
-    val hits: Int
-        get() = _hits
-
-    private var _shipsLeft: Int = 20
-    val shipsLeft: Int
-        get() = _shipsLeft
-
-    fun status(): String {
-        return "Игрок $name: палуб осталось $_shipsLeft, выстрелов $_shots, попаданий $_hits, точность ${String.format("%.1f", accuracy())}%"
-    }
-
-    fun isInside(row: Int, col: Int): Boolean{
-        return row in 0..9 && col in 0..9
-    }
-
-    fun canPlaceShip(startRow: Int, startCol: Int, size: Int, horizontal: Boolean): Boolean {
-        for (i in 0 until size) {
-            val r = if (horizontal) startRow else startRow + i
-            val c = if (horizontal) startCol + i else startCol
-
-            if (!isInside(r, c)) return false
-
-            if (_field[r][c] != CellState.EMPTY) return false
-
-            for (dr in -1..1) {
-                for (dc in -1..1) {
-                    if (dr == 0 && dc == 0) continue
-                    val nr = r + dr
-                    val nc = c + dc
-
-                    if (isInside(nr, nc) && _field[nr][nc] == CellState.SHIP) {
-                        return false
-                    }
-                }
-            }
-        }
-        return true
-    }
-
-    fun hasShips(): Boolean {
-        for (r in 0..9) {
-            for (c in 0..9) {
-                if (_field[r][c] == CellState.SHIP) return true
-            }
-        }
-        return false
-    }
-
-    fun registerShot(hit: Boolean) {
-        _shots++
-        if (hit) _hits++
-    }
-
-    fun accuracy(): Double =
-        if (_shots == 0) 0.0 else _hits * 100.0 / _shots
-
-
-    fun placeShip(startRow: Int, startCol: Int, size: Int, horizontal: Boolean): Boolean {
-        if (!canPlaceShip(startRow, startCol, size, horizontal)) {
-            return false
-        }
-        for (i in 0 until size) {
-            val r = if (horizontal) startRow else startRow + i
-            val c = if (horizontal) startCol + i else startCol
-            _field[r][c] = CellState.SHIP
-        }
-        return true
-    }
-
-    fun countShips(): Int {
-        var count = 0
-        for (r in _field.indices) {
-            for (c in _field[r].indices) {
-                if (_field[r][c] != CellState.SHIP) continue
-                val leftShip = c > 0 && _field[r][c - 1] == CellState.SHIP
-                val upShip = r > 0 && _field[r - 1][c] == CellState.SHIP
-                if (!leftShip && !upShip) count++
-            }
-        }
-        return count
-    }
-
-    fun canShootAt(row: Int, col: Int): Boolean {
-        if (!isInside(row, col)) return false
-        val state = _field[row][col]
-        return state != CellState.HIT && state != CellState.MISS
-    }
-
-    fun shoot(row: Int, col: Int): Boolean {
-        if (!canShootAt(row, col)) {
-            println("Выстрел невозможен: за границей или сюда уже стреляли.")
-            return false
-        }
-
-        val hit = (_field[row][col] == CellState.SHIP)
-        _field[row][col] = if (hit) CellState.HIT else CellState.MISS
-
-        registerShot(hit)
-        return hit
-    }
-
-    fun markShot(row: Int, col: Int, hit: Boolean) {
-        if (row in 0..<_field.size && col in 0..<_field.size) {
-            _field[row][col] = if (hit) CellState.HIT else CellState.MISS
-        }
-    }
-
-    fun takeDamage(): Boolean {
-        _shipsLeft--
-        return isAlive()
-    }
-
-    fun isAlive(): Boolean{
-        return if (_shipsLeft > 0) {
-            true
-        } else {
-            false
-        }
-    }
+    fun stateAt(cell: Cell): CellState = board[cell.row][cell.col]
+    fun canShootAt(cell: Cell): Boolean = cell.isInside() &&
+            stateAt(cell) !in setOf(CellState.HIT, CellState.MISS, CellState.SUNK)
 
     fun reset() {
-        _shots = 0
-        _hits = 0
-        _shipsLeft = 20
-        for (r in _field.indices) {
-            for (c in _field[r].indices) {
-                _field[r][c] = CellState.EMPTY
-            }
+        ships.clear()
+        shotCount = 0
+        hitCount = 0
+        for (row in board) row.fill(CellState.EMPTY)
+    }
+
+    fun canPlaceShip(start: Cell, size: Int, horizontal: Boolean): Boolean {
+        if (size !in 1..4) return false
+        val cells = shipCells(start, size, horizontal)
+        return cells.all { it.isInside() && stateAt(it) == CellState.EMPTY &&
+                neighborsIncludingDiagonals(it).none { neighbor ->
+                    neighbor.isInside() && stateAt(neighbor) == CellState.SHIP
+                }
         }
     }
 
+    private fun shipCells(start: Cell, size: Int, horizontal: Boolean): List<Cell> =
+        (0 until size).map { i ->
+            if (horizontal) start.copy(col = start.col + i)
+            else start.copy(row = start.row + i)
+        }
 
+    fun placeShip(start: Cell, size: Int, horizontal: Boolean): Boolean {
+        if (!canPlaceShip(start, size, horizontal)) return false
+        val cells = shipCells(start, size, horizontal)
+        cells.forEach { board[it.row][it.col] = CellState.SHIP }
+        ships.add(cells)
+        return true
+    }
 
+    fun hasShips(): Boolean = board.any { row -> row.any { it == CellState.SHIP } }
 
+    fun shoot(cell: Cell): ShotResult {
+        if (!cell.isInside()) return ShotResult.OutOfBounds
+        if (!canShootAt(cell)) return ShotResult.AlreadyShot
+        shotCount++
+        if (stateAt(cell) != CellState.SHIP) {
+            board[cell.row][cell.col] = CellState.MISS
+            return ShotResult.Miss
+        }
+        hitCount++
+        board[cell.row][cell.col] = CellState.HIT
+        val ship = ships.first { cell in it }
+        if (ship.all { stateAt(it) == CellState.HIT }) {
+            ship.forEach { board[it.row][it.col] = CellState.SUNK }
+            return ShotResult.Sunk(ship.toList())
+        }
+        return ShotResult.Hit
+    }
+}
+
+fun neighborsIncludingDiagonals(cell: Cell): List<Cell> = buildList {
+    for (dr in -1..1) for (dc in -1..1) {
+        if (dr != 0 || dc != 0) add(Cell(cell.row + dr, cell.col + dc))
+    }
 }

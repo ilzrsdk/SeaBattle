@@ -1,92 +1,65 @@
-import ShipType.entries
-import kotlin.random.Random
-
-fun main() {
-    val player = Player("Вы")
-    val enemy = Player("Компьютер")
-
-    printRules()
-
-    println("=== РАССТАНОВКА ВАШИХ КОРАБЛЕЙ ===")
-    placePlayerShips(player)
-
-    println()
-    println("=== КОМПЬЮТЕР РАССТАВЛЯЕТ КОРАБЛИ ===")
-    placeEnemyShips(enemy)
-
-    println()
-    println("=== ИГРА НАЧАЛАСЬ ===")
-
-    var playerTurn = true
-    var moves = 0
-
-    while (player.hasShips() && enemy.hasShips()) {
-        printBothFields(player, enemy)
-        println("Осталось кораблей: у вас ${player.countShips()}, у компьютера ${enemy.countShips()}")
-        println()
-
-        if (playerTurn) {
-            println("Ваш ход. Введите координаты выстрела (row col) или quit:")
-            val line = readln().trim()
-            if (line == "quit") {
-                println("Вы вышли из игры.")
-                return
-            }
-            val input = line.split(" ")
-            if (input.size != 2) {
-                println("Ошибка: нужно два числа через пробел.")
-                continue
-            }
-            val r = input[0].toIntOrNull()
-            val c = input[1].toIntOrNull()
-            if (r == null || c == null) {
-                println("Ошибка: координаты должны быть числами.")
-                continue
-            }
-            if (!enemy.isInside(r, c)) {
-                println("Ошибка: координаты вне поля.")
-                continue
-            }
-            val cell = enemy.field()[r][c]
-            if (cell == CellState.HIT || cell == CellState.MISS) {
-                println("Сюда уже стреляли!")
-                continue
-            }
-            val hit = enemy.shoot(r, c)
-            moves++
-            if (hit) {
-                println("Попадание!")
-            } else {
-                println("Промах.")
-                playerTurn = false
-            }
-        }
-        else {
-            println("Ход компьютера...")
-            var r: Int
-            var c: Int
-            do {
-                r = Random.nextInt(0, 10)
-                c = Random.nextInt(0, 10)
-            } while (player.field()[r][c] == CellState.HIT || player.field()[r][c] == CellState.MISS)
-            val hit = player.shoot(r, c)
-            moves++
-            if (hit) {
-                println("Компьютер попал в ($r, $c)!")
-            } else {
-                println("Компьютер промахнулся в ($r, $c).")
-                playerTurn = true
-            }
-        }
-        println()
-    }
-
-    if (enemy.hasShips()) {
-        println("Победил компьютер!")
-    } else {
-        println("Вы победили!")
-    }
-    println("Игра длилась $moves ходов.")
+private fun askCell(): Cell? {
+    val parts = readlnOrNull()?.trim()?.split(Regex("\\s+")) ?: return null
+    if (parts.size != 2) return null
+    val row = parts[0].toIntOrNull() ?: return null
+    val col = parts[1].toIntOrNull() ?: return null
+    return Cell(row, col)
 }
 
+private fun resultText(result: ShotResult): String = when (result) {
+    ShotResult.Miss -> "Промах"
+    ShotResult.Hit -> "Ранен"
+    is ShotResult.Sunk -> "Убит (${result.cells.size} палуб)"
+    ShotResult.AlreadyShot -> "Сюда уже стреляли"
+    ShotResult.OutOfBounds -> "Клетка вне поля"
+}
 
+private fun reportFromHuman(actual: ShotResult): ShotResult {
+    // В учебной версии компьютер хранит поле игрока и проверяет честность ответа.
+    // В версии с бумажным полем проверку потребуется отключить.
+    while (true) {
+        print("Сообщите результат компьютеру: м — мимо, р — ранен, у — убит: ")
+        val answer = readlnOrNull()?.trim()?.lowercase() ?: return actual
+        val expected = when (actual) {
+            ShotResult.Miss -> "м"
+            ShotResult.Hit -> "р"
+            is ShotResult.Sunk -> "у"
+            else -> return actual
+        }
+        if (answer == expected) return actual
+        println("Ответ не совпадает с вашим полем. Проверьте клетки и повторите.")
+    }
+}
+
+fun main() {
+    val human = Player("Вы")
+    val computer = Player("Компьютер")
+    val ai = EnemyAI()
+    printRules()
+    placePlayerShips(human)
+    placeEnemyShips(computer)
+    var humanTurn = true
+    while (human.hasShips() && computer.hasShips()) {
+        printBothFields(human, computer)
+        if (humanTurn) {
+            print("Ваш выстрел (строка столбец): ")
+            val cell = askCell()
+            if (cell == null) { println("Введите два целых числа."); continue }
+            val result = computer.shoot(cell)
+            println(resultText(result))
+            if (result == ShotResult.Miss) humanTurn = false
+        } else {
+            val cell = ai.chooseShot() ?: error("Нет доступных клеток для выстрела")
+            println("Компьютер стреляет в ${cell.row} ${cell.col}")
+            val actual = human.shoot(cell)
+            val reported = reportFromHuman(actual)
+            ai.onShotResult(cell, reported)
+            println("Компьютер: ${resultText(reported)}")
+            if (reported == ShotResult.Miss) humanTurn = true
+        }
+    }
+    printBothFields(human, computer)
+    println(if (human.hasShips()) "Вы победили!" else "Победил компьютер!")
+    println(human.status())
+    println(computer.status())
+}

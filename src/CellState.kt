@@ -1,15 +1,4 @@
-enum class CellState {
-    EMPTY,
-    SHIP,
-    HIT,
-    MISS;
-
-    fun toChar(): Char {
-        return when (this) {
-            CellState.EMPTY -> '.'
-            CellState.SHIP -> '#'
-            CellState.HIT -> 'x'
-            CellState.MISS -> 'o'
-        }
-    }
+enum class CellState(val symbol: Char) {
+    EMPTY('.'), SHIP('#'), HIT('X'), MISS('O'), SUNK('X');
+    fun toChar(): Char = symbol
 }
