@@ -24,8 +24,7 @@ class Player(val name: String) {
 
     fun bowDirection(cell: Cell): Direction? = fleet.bowDirection(cell)
 
-    fun canShootAt(cell: Cell): Boolean = cell.isInside() &&
-            stateAt(cell) !in setOf(CellState.HIT, CellState.MISS, CellState.SUNK)
+    fun canShootAt(cell: Cell): Boolean = cell.isInside() && stateAt(cell) != CellState.SUNK
 
     fun reset() {
         fleet.reset()
@@ -38,6 +37,11 @@ class Player(val name: String) {
         val type = ShipType.fromSize(size) ?: return false
         return fleet.place(type, start, direction)
     }
+
+    fun liviningShips(): List<Ship> = fleet.living()
+    fun ship(id: Int): Ship? = fleet.find(id)
+    fun manoeuvre(id: Int, action: Manoeuvre, commit: Boolean = true): Boolean = fleet.manoeuvre(id, action, commit)
+    fun clearMisses() = misses.clear()
 
     fun hasShips(): Boolean = fleet.hasShips()
 
@@ -54,6 +58,7 @@ class Player(val name: String) {
         when (result) {
             ShotResult.Miss -> shots++
             ShotResult.Hit, is ShotResult.Sunk -> { shots++; hits++ }
+            ShotResult.AlreadyShot -> shots++
             else -> Unit
         }
     }
